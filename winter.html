@@ -4007,6 +4007,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 footer .league-links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:0 auto 16px}
 footer a.league-social{font:600 15px Arial,sans-serif;letter-spacing:normal;text-transform:none;padding:8px 14px;background:#102e20;border:1px solid #33543f;border-radius:10px}
 footer a.league-social:focus-visible{outline:2px solid #ffca21}
+</style><style>
+#acts{flex-wrap:wrap}
+#edit .past{border:1px solid #33543f;border-radius:10px;padding:13px;overflow-wrap:anywhere;line-height:1.55;font:15px/1.6 Arial;min-width:0}
+#edit .past summary{cursor:pointer;color:#ffda57;font-weight:bold}
+#edit .past small{display:block;color:#b4cdbf}
+#edit .past h4{margin:14px 0 4px;color:#ffda57}
+#edit .past p{margin:6px 0}
+#edit .past[open] summary{border-bottom:1px solid #33543f;padding-bottom:8px}
+#edit{grid-template-columns:minmax(0,1fr)}
+#studio h2,#edit strong{overflow-wrap:anywhere}
 </style></head>
 <body>
 
@@ -4287,7 +4297,7 @@ authForm.onsubmit=async e=>{
     const [nonce,data]=JSON.parse(saved);
     restored=JSON.parse(asText(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(nonce),additionalData:enc.encode('BRFL-demo-state')},secret,bytes(data))))
    }
-  }catch{}
+  }catch{$('warning').textContent='Не удалось прочитать данные лиги. Сохранения не изменены.';return}
   if(n!==serial||!login.open)return;
   login.close();authForm.reset();$('privatePanel').innerHTML=html;active=secret;expiry=Date.now()+900000;touch();
   db=restored;render();attach();form('team');$('studio').showModal();
@@ -4296,23 +4306,27 @@ authForm.onsubmit=async e=>{
  }finally{submit.disabled=false;submit.textContent='Войти'}
 };
 let revision=0;
-async function save(msg){
+async function save(msg,next=db){
  if(!active)return;
  const rev=++revision;
  try{
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const result=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('BRFL-demo-state')},active,enc.encode(JSON.stringify(db)));
-  if(rev!==revision)return;
+  const result=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('BRFL-demo-state')},active,enc.encode(JSON.stringify(next)));
+  if(rev!==revision||!active)return;
   const b64=a=>btoa(Array.from(a,v=>String.fromCharCode(v)).join(''));
   localStorage.setItem(key,JSON.stringify([b64(iv),b64(new Uint8Array(result))]));
- }catch{msg+=' Изменения доступны только до выхода.'}
+  db=next;
+ }catch{
+  if(next!==db){$('notice').textContent='Не удалось сохранить архив. Текущий сезон сохранён без изменений.';return}
+  msg+=' Изменения доступны только до выхода.'
+ }
  if(active){render();form(mode);$('notice').textContent=msg}
 }
 const close='<form method="dialog"><button aria-label="Закрыть">×</button></form>';
 const label=g=>esc(db.clubs[g.a])+' — '+esc(db.clubs[g.b]);
 const date=g=>g.date.slice(0,10).split('-').reverse().join('.')+' · '+g.date.slice(11);
 const pl=p=>'<button class="link" data-open="dp'+p.id+'">'+esc(p.name)+'</button>';
-function render(){
+function stats(db){
  const people=db.people.map((p,id)=>({...p,id,goals:0,yellow:0,history:[]}));
  const clubs=db.clubs.map((name,i)=>({i,name:esc(name),list:people.filter(p=>p.t===i),w:0,d:0,l:0,gf:0,ga:0}));
  const games=[...db.games].sort((a,b)=>a.date.localeCompare(b.date));
@@ -4324,6 +4338,13 @@ function render(){
   }
   for(const [id,m,type] of g.events) people[id][type==='Гол'?'goals':'yellow']++
  }
+ return {people,clubs,games,played}
+}
+const heroTitle=document.querySelector('#hero h1'),initialTitle=heroTitle.innerHTML;
+function render(){
+ if(db.title){heroTitle.textContent=db.title;heroTitle.classList.add('alternate')}
+ else{heroTitle.innerHTML=initialTitle;heroTitle.classList.remove('alternate')}
+ const {people,clubs,games,played}=stats(db);
  const card=g=>'<details class="fixture"><summary><small>'+date(g)+' МСК</small><span class="sides"><strong>'+clubs[g.a].name+'</strong><b>'+(g.x==null?'—':g.x+':'+g.y)+'</b><strong>'+clubs[g.b].name+'</strong></span><small>'+esc(g.place)+'<span>'+(g.x==null?'Составы':'Протокол')+' ⌄</span></small></summary>'+g.events.map(([id,m,type])=>'<div class="roster">'+m+'′ · '+type+' · '+pl(people[id])+'</div>').join('')+([g.a,g.b].map(i=>'<p><b>'+clubs[i].name+'</b> · '+(clubs[i].list.map(pl).join(', ')||'Состав не указан')+'</p>').join(''))+'</details>';
  $('schedule-grid').innerHTML=games.filter(g=>g.x==null).map(card).join('')||'<p class="empty">Ближайшие матчи пока не назначены.</p>';
  $('results-list').innerHTML=played.reverse().map(card).join('')||'<p class="empty">Результаты появятся после первого матча.</p>';
@@ -4338,9 +4359,25 @@ function render(){
 }
 const inp=(title,k,attr='')=>'<label>'+title+'<input required maxlength="55" name="'+k+'" '+attr+'></label>';
 const sel=(title,k,list)=>'<label>'+title+'<select name="'+k+'">'+list.map(([i,n])=>'<option value="'+i+'">'+n+'</option>').join('')+'</select></label>';
+const titleOf=s=>s.title||'БРФЛ Winter Championship';
+function archive(){
+ const past=db.archive||[];
+ $('edit').innerHTML='<strong>Архив прошлых сезонов</strong>'+
+ (past.map((s,i)=>'<details class="past"><summary>'+esc(s.title)+'<small>Команд — '+s.clubs.length+' · Матчей — '+s.games.length+'</small></summary><div></div></details>').join('')||'<span>Завершённых сезонов пока нет.</span>')+
+ '<strong>Текущий сезон · '+esc(titleOf(db))+'</strong>'+
+ (db.clubs.length?inp('Название следующего сезона','nextTitle')+'<button type="submit">Завершить сезон и начать новый</button>':'');
+ $('edit').querySelectorAll('details').forEach((el,i)=>el.ontoggle=()=>{
+  if(!el.open||el.lastElementChild.childElementCount)return;
+  const {clubs,games}=stats(past[i]), pts=t=>3*t.w+t.d;
+  const table=[...clubs].sort((a,b)=>pts(b)-pts(a)||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||a.name.localeCompare(b.name,'ru'));
+  el.lastElementChild.innerHTML='<h4>Таблица и составы</h4>'+table.map((t,j)=>'<p>'+(j+1)+'. '+t.name+' · '+pts(t)+' очк. · Мячи '+t.gf+':'+t.ga+'<small>'+t.list.map(p=>esc(p.name)+' ('+esc(p.pos)+')').join(', ')+'</small></p>').join('')+
+   '<h4>Матчи</h4>'+(games.map(g=>'<p>'+clubs[g.a].name+' '+(g.x==null?'—':g.x+':'+g.y)+' '+clubs[g.b].name+'<small>'+date(g)+' · '+esc(g.place)+'</small></p>').join('')||'Матчей нет.');
+ });
+}
 function form(m){
  mode=m;$('notice').textContent='';
  document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===m));
+ if(m==='archive')return archive();
  const clubs=db.clubs.map((n,i)=>[i,esc(n)]);
  const matches=db.games.map((g,i)=>[i,date(g).slice(0,10)+' · '+label(g)+(g.x==null?'':(' · '+g.x+':'+g.y))]).sort(([i],[j])=>Number(db.games[i].x!=null)-Number(db.games[j].x!=null));
  const hint=m==='player'&&!clubs.length?'Сначала добавьте команду.':m==='game'&&clubs.length<2?'Для матча нужны две команды.':m==='score'&&!matches.length?'Сначала добавьте матч.':'';
@@ -4358,10 +4395,19 @@ function form(m){
  }
 }
 function attach(){
+$('acts').insertAdjacentHTML('beforeend','<button type="button" data-mode="archive">Архив</button>');
 $('signout').onclick=logout;
 $('edit').onsubmit=e=>{
  e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const err=msg=>$('notice').textContent=msg;
  if(Object.values(d).some(x=>!x.trim()))return err('Заполните все поля.');
+ if(mode==='archive'){
+  if(!d.nextTitle||!db.clubs.length)return;
+  const title=d.nextTitle.trim(),{archive=[],...season}=db;
+  if([season,...archive].some(s=>titleOf(s).toLowerCase()===title.toLowerCase()))return err('Выберите другое название сезона.');
+  if(!confirm('Перенести «'+titleOf(db)+'» в архив только для чтения и начать «'+title+'» без команд и матчей?'))return;
+  section='teams';
+  return save('Сезон перенесён в архив.',{...seed(),title,archive:[{...season,title:titleOf(db)},...archive]});
+ }
  if(mode==='team'){
  if(db.clubs.some(n=>n.toLowerCase()===d.name.trim().toLowerCase()))return err('Такая команда уже есть.');
  db.clubs.push(d.name.trim());section='teams';save('Команда добавлена. Теперь можно добавить игрока.')
