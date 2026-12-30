@@ -1,0 +1,31 @@
+{
+  "name": "БРФЛ Winter Championship",
+  "short_name": "БРФЛ",
+  "lang": "ru",
+  "id": "./winter.html",
+  "start_url": "./winter.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#081c12",
+  "background_color": "#06140e",
+  "icons": [
+    {
+      "src": "./brfl-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "./brfl-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "./brfl-maskable.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}
