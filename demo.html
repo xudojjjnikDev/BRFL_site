@@ -3801,6 +3801,12 @@ dialog img{object-fit:cover;border-radius:50%}
 #main-nav :focus-visible,#burger:focus-visible{outline:2px solid white;outline-offset:2px}
 @media(max-width:900px){.wide-links{display:none!important}#main-nav{left:0;right:0;width:100%;border-radius:0 0 12px 12px}}
 @media(min-width:901px){.wide-links{margin-left:auto;margin-right:24px}}
+#access{width:min(92vw,420px);padding:26px}#access h2{font:600 27px WinterRU,Arial;margin:8px 0}
+#authForm{display:grid;gap:16px}#authForm label{display:grid;gap:7px;font:15px Arial}
+#authForm input{width:100%;padding:13px;color:white;background:#06180e;border:1px solid #49705b;border-radius:8px;font:16px Arial}
+#authForm button{padding:14px;background:#ffca21;color:#071b10;border-radius:8px;text-align:center;font-weight:bold}
+#warning{color:#ffda82;font:14px/1.5 Arial}#warning:empty{display:none}
+#studio .bar-end{flex-wrap:wrap}#studio #signout{color:#ffdc64}
 </style>
 <!--
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
@@ -4162,14 +4168,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
 
-<dialog id="studio" aria-label="Демо управления лигой">
+<dialog id="access" aria-labelledby="login-title">
 <form method="dialog"><button aria-label="Закрыть">×</button></form>
-<h2>Управление лигой</h2>
-<p id="scope">Демо · Изменения видны только в этом браузере. Используйте вымышленные имена.</p>
-<div id="acts"><button data-mode="team">Команды</button><button data-mode="player">Игроки</button><button data-mode="game">Матчи</button><button data-mode="score">Счёт</button></div>
-<form id="edit"></form><div id="notice" role="status"></div>
-<div class="bar-end"><button id="resetDemo">Сбросить демо</button><button id="see">На сайт →</button></div>
-</dialog><div id="profiles"></div>
+<div class="hero-badge">БРФЛ · Демо</div>
+<h2 id="login-title">Вход организатора</h2>
+<form id="authForm" method="post">
+<label>Логин<input name="username" required autocomplete="username" autofocus autocapitalize="none" spellcheck="false"></label>
+<label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>
+<div role="alert" id="warning"></div><button type="submit">Войти</button>
+</form></dialog><div id="privatePanel"></div><div id="profiles"></div>
 <footer>© 2026 Бронницкая Футбольная Лига. Все права защищены.</footer>
 <script>const nav = document.querySelector('#main-nav');
 const burger = document.querySelector('#burger');
@@ -4218,17 +4225,78 @@ document.addEventListener('click', e => {
     }
 });
 </script><script>(()=>{
-const $=id=>document.getElementById(id), key='brfl-demo-1.2a';
+const $=id=>document.getElementById(id), key='brfl-demo-1.4';
 const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const seed=()=>({
  clubs:['Север','Вымпел','Метеор','Олимп'],
  people:['Иван Тестов','Максим Полевой','Лев Морозов','Ян Фомин','Пётр Озеров','Фёдор Лесной','Олег Ветров','Семён Горин'].map((name,i)=>({name,t:Math.floor(i/2),pos:i%2?'Защитник':'Нападающий'})),
  games:[[0,1,'2026-12-22T18:00',2,1],[2,3,'2026-12-23T19:30',1,1],[0,2,'2027-01-09T15:00',null,null],[3,1,'2027-01-10T17:00',null,null]].map(([a,b,date,x,y],i)=>({a,b,date,x,y,place:'Бронницы · Поле '+(i%2+1),events:i===0?[[0,7,'Гол'],[2,19,'Гол'],[1,34,'Гол'],[3,40,'Жёлтая']]:i===1?[[4,12,'Гол'],[6,35,'Гол']]:[]}))});
 let db=seed(),mode='team',section='teams';
-try{const saved=localStorage.getItem(key);if(saved)db=JSON.parse(saved)}catch{}
-function save(msg){
- try{localStorage.setItem(key,JSON.stringify(db))}catch{msg+=' Изменения доступны до закрытия страницы.'}
- render();form(mode);$('notice').textContent=msg
+
+const bytes=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const enc=new TextEncoder();
+const asText=b=>new TextDecoder().decode(b);
+const login=$('access'),authForm=$('authForm');
+let active=null, timer, expiry=0, serial=0;
+function logout(){
+ active=null;serial++;clearTimeout(timer);
+ if($('studio')?.open)$('studio').close();
+ $('privatePanel').replaceChildren();
+ db=seed();section='teams';render();
+}
+function touch(){
+ if(!active)return;
+ if(Date.now()>=expiry){logout();return}
+ expiry=Date.now()+15*60*1000;
+ clearTimeout(timer);timer=setTimeout(logout,15*60*1000)
+}
+for(const ev of ['pointerdown','keydown','focusin'])document.addEventListener(ev,touch,true);
+window.addEventListener('pagehide',logout);
+document.addEventListener('visibilitychange',()=>{if(active&&Date.now()>=expiry)logout()});
+$('manage').onclick=()=>{
+ menu(false);burger.focus();touch();
+ if(active){form('team');$('studio').showModal();return}
+ $('warning').textContent='';login.showModal()
+};
+login.onclose=()=>{serial++;authForm.reset()};
+authForm.onsubmit=async e=>{
+ e.preventDefault();
+ const submit=authForm.querySelector('button'),n=++serial;
+ if(!window.crypto?.subtle){$('warning').textContent='Откройте демо через HTTPS в современном браузере.';return}
+ submit.disabled=true;submit.textContent='Проверяем…';$('warning').textContent='';
+ try{
+  const raw=bytes('yz4d9XSv66m48sBrXk4AKdKjw5WPisamrj/aru7p2HKOxrJ7ok4/xY8YoqFkNXKFWKhMOOnzK/FbawekxJoLGkAiMolNezuKMt5vDgVKiav6mf/HzX0ljZF1JxJR0B1qCgaFwKJsyFoWwvcIA5ggL6h/1WJ/oL4WXtabFqgLIVVjnbkyx28wzXSZgkmKdzX9NMm5raoQwXJWa/My9MLtX0Ll+8dEcLNsBEF8XJag7FD4ZS15p8OsGUnAEmX01jlXdbctXIFGV9Osz8TV5Edc3sCcwPvIxwqv2x72oxrXRLmfMUfGn4EvJN52qBAkBcfvWwadgxiRM/BsNkxBG/P2+BF0/MVKhsHycHtOL2VDhzHFJC+GGLHfzhc8JAh4B/EwhIWV+wkMMWZ2Q9tOC/DJbKYi099f77HnNNPvsECxi5aV23DbfCbUx9keQ25kSzkFSM9qzKCE3QHj97T11sHloePyBvYl/bVFI0hAA2mevNnpfmX8NUC25x84RUjy2hBI8Sf963WUjMCgDiQjy/BXCpYw9eD0clKRpf60IZHQvVuCKfAjC5Bko5CaiIEdqCFHtAVPtt2+deMPzH0TAK87jwK+soupWsc4Wg9GUbUcAl4LwhXr7Ql6Lr4DhGOULSCT56J1KsShO97PQO3AqWjmCSSRnz0WP70Xf/VCEi/XgKzkxp9LNSaZPuKfv9gHLutHNutFdC2lQ2sryJlKTlQESESjAreolU3bOIP7z4Vh/1CheNtb5675EVn0DmWpeZqnqClEYwQZklpdc0GdVhLCA7b7xjgepv6phKlnl+PhaIdgLQKBRHiwKrPKJUOELYp2LwGfuLWQIhF/fBhoYgT/a274wmQbSkIMJpZnGq20GuM03BfN8sv74Xj0cm4kypjV0Ww2wBxzDZwxuRGTiOPXLPRVuQH0olMb/AEWVEwfm7Urlmt4IazYQzBjXh2+qnwesCTqeqD6ZlPn6m5pvVxs76Gf5KV+8WrNPqFXChdTzNtuUzGvdjH8tFf+SHI1ti/DaHQe/Fg9T2KE95JlIBxp3TlIGVVvjSHrP/WXI60L/R58isve0Pgl8f5rj1Dp4vtUn5qe0//RxFpf+IdZeSrOgYBgrWoShfR0Ig==');
+  const input=enc.encode(authForm.elements.username.value.trim().toLowerCase()+'\0'+authForm.elements.password.value);
+  const base=await crypto.subtle.importKey('raw',input,'PBKDF2',false,['deriveKey']);
+  const secret=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:raw.slice(0,16),iterations:600000},base,{name:'AES-GCM',length:256},false,['decrypt','encrypt']);
+  const html=asText(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(16,28),additionalData:enc.encode('BRFL-demo-panel')},secret,raw.slice(28)));
+  let restored=seed();
+  try{
+   const saved=localStorage.getItem(key);
+   if(saved){
+    const [nonce,data]=JSON.parse(saved);
+    restored=JSON.parse(asText(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(nonce),additionalData:enc.encode('BRFL-demo-state')},secret,bytes(data))))
+   }
+  }catch{}
+  if(n!==serial||!login.open)return;
+  login.close();authForm.reset();$('privatePanel').innerHTML=html;active=secret;expiry=Date.now()+900000;touch();
+  db=restored;render();attach();form('team');$('studio').showModal();
+ }catch{
+  $('warning').textContent='Неверный логин или пароль.';authForm.elements.password.value='';authForm.elements.password.focus()
+ }finally{submit.disabled=false;submit.textContent='Войти'}
+};
+let revision=0;
+async function save(msg){
+ if(!active)return;
+ const rev=++revision;
+ try{
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const result=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('BRFL-demo-state')},active,enc.encode(JSON.stringify(db)));
+  if(rev!==revision)return;
+  const b64=a=>btoa(Array.from(a,v=>String.fromCharCode(v)).join(''));
+  localStorage.setItem(key,JSON.stringify([b64(iv),b64(new Uint8Array(result))]));
+ }catch{msg+=' Изменения доступны только до выхода.'}
+ if(active){render();form(mode);$('notice').textContent=msg}
 }
 const close='<form method="dialog"><button aria-label="Закрыть">×</button></form>';
 const label=g=>esc(db.clubs[g.a])+' — '+esc(db.clubs[g.b]);
@@ -4277,6 +4345,8 @@ function form(m){
  el.game.onchange=()=>{const g=db.games[el.game.value];el.x.value=g.x??'';el.y.value=g.y??''};el.game.onchange()
  }
 }
+function attach(){
+$('signout').onclick=logout;
 $('edit').onsubmit=e=>{
  e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const err=msg=>$('notice').textContent=msg;
  if(Object.values(d).some(x=>!x.trim()))return err('Заполните все поля.');
@@ -4292,10 +4362,11 @@ $('edit').onsubmit=e=>{
  const g=db.games[d.game];if(g.x!==+d.x||g.y!==+d.y)g.events=[];g.x=+d.x;g.y=+d.y;section='statistics';save('Счёт сохранён. Турнирная таблица обновлена.')
  }
 };
-$('manage').onclick=()=>{form('team');menu(false);burger.focus();$('studio').showModal()};
+
 $('acts').onclick=e=>{if(e.target.dataset.mode)form(e.target.dataset.mode)};
 $('resetDemo').onclick=()=>{if(confirm('Удалить изменения в этом браузере и вернуть тестовые данные?')){db=seed();section='hero';save('Тестовые данные восстановлены.')}};
 $('see').onclick=()=>{$('studio').close();$(section).scrollIntoView()};
+}
 render();
 })();
 </script></body></html>
